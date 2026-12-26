@@ -108,7 +108,7 @@ details.win li{margin-bottom:6px}
 <select id="lv"><option value="0.75">Beginner</option><option value="1" selected>Regular exercise</option><option value="1.25">Advanced</option></select>
 <button class="main" id="saveP">Save player data</button>
 <p id="pinfo" class="dim"></p></div>
-<div class="win"><h2>Settings</h2><button id="reset" class="danger">Reset all progress</button><details><summary>Testing tools (for checking the app)</summary><p class="dim small">Jump ahead one day to see penalties and new quests.</p><button id="nextday">Skip to next day</button></details></div>
+<div class="win"><h2>Settings</h2><p class="dim small">Version 3</p><button id="upd">Check for updates</button><button id="reset" class="danger" style="margin-top:10px">Reset all progress</button><details><summary>Testing tools (for checking the app)</summary><p class="dim small">Jump ahead one day to see penalties and new quests.</p><button id="nextday">Skip to next day</button></details></div>
 </section>
 </main>
 <nav aria-label="Main"><div>
@@ -131,14 +131,15 @@ function dn(off){var n=new Date();return Math.floor((n.getTime()-n.getTimezoneOf
 function fresh(){return{level:1,xp:0,pts:0,free:0,streak:0,stats:{STR:10,VIT:10,AGI:10,STA:10},day:dn(),prog:{push:0,sit:0,squat:0,run:0},done:false,penalty:false,inv:{},offset:0,emg:null,shadows:[],gates:{},prof:null,note:""}}
 var S;
 function load(){var r=null;try{r=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-S=Object.assign(fresh(),r||{});S.day=(r&&r.day&&r.day>100000)?r.day:dn(S.offset);
-if(!r||!r.emg&&r.day===undefined)S.emg=null;if(!S.localDay){S.localDay=1;S.day=dn(S.offset)}rollover(true)}
+S=Object.assign(fresh(),r||{});S.day=(r&&typeof r.day==="number")?r.day:dn(S.offset);
+if(!r||!r.emg&&r.day===undefined)S.emg=null;if(S.done&&!(S.hist&&S.hist[S.day])){S.done=false;S.prog={push:0,sit:0,squat:0,run:0}}
+if(S.offset){S.day-=S.offset;S.offset=0}if(!S.localDay){S.localDay=1;S.day=dn(0)}rollover(true)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function cur(){return dn(S.offset)}
 function newEmg(){if(Math.random()<0.4){var n=EMG[Math.floor(Math.random()*EMG.length)];S.emg={name:n,t:Math.round(30*fac()/5)*5||15,p:0,done:false}}else S.emg=null}
 function rollover(first){
 if(S.day!==cur()){
-var had=S.day&&!S.done;
+var gap=cur()-S.day,had=S.day&&(!S.done||gap>1);
 if(had){if(S.inv.rest>0){S.inv.rest--;S.penalty=false;S.note="Rest-day pass used. No penalty."}else{S.penalty=true;S.streak=0;S.note="Quest failed. Penalty quest: targets are 50% higher today."}}
 else{S.penalty=false;S.note=""}
 S.day=cur();S.prog={push:0,sit:0,squat:0,run:0};S.done=false;newEmg();save()}
@@ -258,6 +259,7 @@ else if(d.add){if(S.free>0){S.free--;S.stats[d.add]++;save();rStatus()}}
 else if(d.buy){var i=SHOP.filter(function(x){return x.id===d.buy})[0];if(S.pts>=i.cost){S.pts-=i.cost;S.inv[i.id]=(S.inv[i.id]||0)+1;save();renderAll();toast(i.name+" added to your inventory.")}}
 else if(d.use){S.inv[d.use]--;var u3=d.use==="potion"?addXp(50):0;save();renderAll();toast(d.use==="potion"?"Potion used. +50 XP."+(u3?" Level up!":""):"Reward used. Enjoy it.")}
 else if(b.id==="theme"){var dk=document.documentElement.dataset.theme==="dark"||(!document.documentElement.dataset.theme&&matchMedia("(prefers-color-scheme: dark)").matches);S.theme=dk?"light":"dark";applyTheme();save()}
+else if(b.id==="upd"){toast("Updating...");(navigator.serviceWorker?navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}):Promise.resolve()).then(function(){return window.caches?caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}):0}).then(function(){location.reload()}).catch(function(){location.reload()})}
 else if(b.id==="saveP"){var h=parseFloat(document.getElementById("h").value),w=parseFloat(document.getElementById("w").value);
 if(!(h>=100&&h<=230)||!(w>=30&&w<=250)){toast("Enter a height between 100 and 230 cm and a weight between 30 and 250 kg.");return}
 S.prof={h:h,w:w,lv:parseFloat(document.getElementById("lv").value)};save();renderAll();toast("Player data saved. Quests adjusted.");go("quest")}
@@ -273,7 +275,7 @@ if(S.prof){document.getElementById("h").value=S.prof.h;document.getElementById("
 renderAll();
 if(!location.hash)location.hash=S.prof?"quest":"profile";
 route();
-if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
+if("serviceWorker" in navigator){var hadC=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",function(){if(hadC)location.reload()});window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(r){r.update()}).catch(function(){})})}
 if(!S.prof)toast("Awakening. Enter your height and weight so the System can set your quests.");
 else if(S.note)toast(S.note);
 </script>
